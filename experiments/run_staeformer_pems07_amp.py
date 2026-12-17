@@ -8,8 +8,10 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
-sys.path.insert(0, r"D:\lsq\gemini\GITS_revision\experiments")
-sys.path.insert(0, r"D:\lsq\复现\BasicTS-master\BasicTS-master")
+EXP_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(EXP_DIR)
+sys.path.insert(0, EXP_DIR)
+sys.path.insert(0, REPO_ROOT)
 from run_benchmark import set_seed, load_dataset, build_3ch_features, WindowDataset, compute_horizon_metrics
 from baselines.STAEformer.arch import STAEformer
 

@@ -14,8 +14,8 @@ from torch.utils.data import Dataset, DataLoader
 from tslearn.clustering import TimeSeriesKMeans
 from mamba_ssm import Mamba
 
-BASICTS_DIR = r"D:\lsq\复现\BasicTS-master\BasicTS-master"
-sys.path.insert(0, BASICTS_DIR)
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO_ROOT)
 
 from baselines.STID.arch import STID
 from baselines.GWNet.arch import GraphWaveNet

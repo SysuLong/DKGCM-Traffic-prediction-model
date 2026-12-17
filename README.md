@@ -20,9 +20,20 @@ DKGCM-Traffic-prediction-model/
 ├── DK_STGCN_FFT_Bimamba.py           # Original submission script
 ├── DKGCM_revised.py                  # Revised leakage-free DKGCM (RMSNorm + FiLM + GRPO + optional Muon)
 ├── Mambalayer/                       # Pure-PyTorch fallback Mamba implementation
+├── baselines/                        # Bundled baseline architectures (BasicTS implementations)
+│   ├── AGCRN/arch/                   # AGCRN
+│   ├── DCRNN/arch/                   # DCRNN
+│   ├── DLinear/arch/                 # DLinear
+│   ├── GWNet/arch/                   # Graph WaveNet (GWNet)
+│   ├── MTGNN/arch/                   # MTGNN
+│   ├── STAEformer/arch/              # STAEFormer
+│   ├── STDMAE/arch/                  # STD-MAE (TMAE + SMAE + GraphWaveNet backend)
+│   ├── STGCN/arch/                   # STGCN
+│   └── STID/arch/                    # STID
 ├── experiments/
 │   ├── run_benchmark.py              # Unified 8:1:1 chronological benchmark (BasicTS baselines + DKGCM)
 │   ├── run_extra_baselines.py        # Informer, iTransformer, DCRNN, AGCRN, MTGNN, MGCN runners
+│   ├── run_stdmae.py                 # Two-stage STD-MAE (TMAE/SMAE pretrain + downstream) runner
 │   └── run_staeformer_pems07_amp.py  # Dual-GPU bfloat16 AMP runner for STAEFormer on 883-node PEMS07
 ├── requirements.txt
 └── README.md
@@ -80,6 +91,9 @@ python experiments/run_benchmark.py --dataset NYCTaxi --model STID --gpu 0 --see
 
 # Additional baselines (Informer, iTransformer, DCRNN, AGCRN, MTGNN, MGCN)
 python experiments/run_extra_baselines.py --dataset PEMS08 --model MTGNN --gpu 0 --epochs 35 --batch_size 64
+
+# Two-stage STD-MAE baseline (TMAE/SMAE long-history pretraining + downstream predictor)
+python experiments/run_stdmae.py --dataset NYCTaxi --gpu 0 --epochs 40 --batch_size 32
 ```
 
 ---
@@ -92,7 +106,10 @@ python experiments/run_extra_baselines.py --dataset PEMS08 --model MTGNN --gpu 0
 | :--- | :---: | :---: | :---: |
 | STID | 17.52 / 18.09 / 18.48 / 18.85 | 18.14 / 18.97 / 19.56 / 20.09 | 12.84 / 13.26 / 13.59 / 13.90 |
 | STAEFormer | 17.41 / 17.91 / 18.27 / 18.60 | 18.36 / 19.27 / 19.94 / 20.54 | 12.63 / 13.05 / 13.41 / 13.78 |
-| **DKGCM (Ours)** | **17.13±0.02 / 17.68±0.03 / 18.09±0.03 / 18.44±0.03** | **17.30±0.01 / 18.19±0.01 / 18.85±0.02 / 19.38±0.02** | **12.15±0.03 / 12.65±0.03 / 13.04±0.03 / 13.36±0.03** |
+| STD-MAE* (864/2016-step) | 17.06 / 17.63 / 18.08 / 18.48 | 17.60 / 18.37 / 18.98 / 19.51 | 12.36 / 12.75 / 13.05 / 13.30 |
+| **DKGCM (Ours, 12-step)** | **17.13±0.02 / 17.68±0.03 / 18.09±0.03 / 18.44±0.03** | **17.30±0.01 / 18.19±0.01 / 18.85±0.02 / 19.38±0.02** | **12.15±0.03 / 12.65±0.03 / 13.04±0.03 / 13.36±0.03** |
+
+*Note: STD-MAE requires two-stage self-supervised TMAE/SMAE pretraining on 864-step (PEMS04/07) or 2,016-step (PEMS08) long-history windows, whereas DKGCM is a single-stage 12-step model. With optional Muon optimization on PEMS08, DKGCM further reaches `12.07 / 12.57 / 12.94 / 13.26` MAE.*
 
 ### Urban Traffic Benchmarks (Tables 3b & 3c: `MAE / RMSE`)
 
@@ -100,7 +117,9 @@ python experiments/run_extra_baselines.py --dataset PEMS08 --model MTGNN --gpu 0
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | **NYCTaxi** | STID | 7.91 / 13.59 | 8.30 / 14.42 | 8.54 / 14.89 | 8.73 / 15.26 |
 | **NYCTaxi** | STAEFormer | 7.74 / 13.46 | 8.19 / 14.41 | 8.48 / 14.98 | 8.68 / 15.35 |
+| **NYCTaxi** | STD-MAE* | 7.73 / 13.36 | 8.18 / 14.31 | 8.48 / 14.95 | 8.72 / 15.45 |
 | **NYCTaxi** | **DKGCM (Ours)** | **7.73±0.02 / 13.12±0.02** | **8.17±0.04 / 14.10±0.06** | **8.43±0.04 / 14.70±0.06** | **8.63±0.04 / 15.11±0.07** |
+| **SZ-Taxi** | STD-MAE* | 2.653 / 4.241 | 2.676 / 4.272 | 2.691 / 4.291 | 2.701 / 4.303 |
 | **SZ-Taxi** | GWNet | 2.639 / 4.224 | 2.661 / 4.250 | 2.673 / 4.262 | 2.681 / 4.271 |
 | **SZ-Taxi** | **DKGCM (Ours)** | **2.633±0.001 / 4.218±0.002** | **2.643±0.003 / 4.231±0.004** | **2.646±0.005 / 4.232±0.007** | **2.652±0.007 / 4.237±0.008** |
 
