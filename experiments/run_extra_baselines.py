@@ -18,86 +18,23 @@ sys.path.insert(0, REPO_ROOT)
 
 from run_benchmark import (
     set_seed, load_dataset, build_3ch_features, WindowDataset,
-    compute_horizon_metrics, STGCNLayer, BiMambaEncoderLayer,
+    compute_horizon_metrics,
 )
 from baselines.DCRNN.arch import DCRNN
 from baselines.MTGNN.arch import MTGNN
 from baselines.AGCRN.arch import AGCRN
-
-
-class InformerBaseline(nn.Module):
-    """Informer-style temporal Transformer encoder-decoder for multivariate traffic forecasting."""
-    def __init__(self, num_nodes, seq_len=12, pred_len=12, d_model=128, n_heads=4, e_layers=2, dropout=0.1):
-        super().__init__()
-        self.pred_len = pred_len
-        self.in_proj = nn.Linear(num_nodes, d_model)
-        self.pos_emb = nn.Parameter(torch.randn(1, seq_len, d_model) * 0.02)
-        enc_layer = nn.TransformerEncoderLayer(
-            d_model=d_model, nhead=n_heads, dim_feedforward=2 * d_model,
-            dropout=dropout, activation="gelu", batch_first=True
-        )
-        self.encoder = nn.TransformerEncoder(enc_layer, num_layers=e_layers)
-        self.out_proj = nn.Linear(d_model, num_nodes)
-        self.time_proj = nn.Linear(seq_len, pred_len)
-
-    def forward(self, x_3ch):
-        # x_3ch: (B, L, N, 3) -> use flow channel (B, L, N)
-        x = x_3ch[:, :, :, 0]
-        h = self.in_proj(x) + self.pos_emb
-        h = self.encoder(h)  # (B, L, d_model)
-        h = self.time_proj(h.transpose(1, 2)).transpose(1, 2)  # (B, pred_len, d_model)
-        return self.out_proj(h)  # (B, pred_len, N)
-
-
-class iTransformerBaseline(nn.Module):
-    """iTransformer (ICLR 2024): inverted variate-token self-attention + FFN."""
-    def __init__(self, num_nodes, seq_len=12, pred_len=12, d_model=128, n_heads=4, e_layers=2, dropout=0.1):
-        super().__init__()
-        self.in_proj = nn.Linear(seq_len, d_model)
-        enc_layer = nn.TransformerEncoderLayer(
-            d_model=d_model, nhead=n_heads, dim_feedforward=2 * d_model,
-            dropout=dropout, activation="gelu", batch_first=True
-        )
-        self.encoder = nn.TransformerEncoder(enc_layer, num_layers=e_layers)
-        self.out_proj = nn.Linear(d_model, pred_len)
-
-    def forward(self, x_3ch):
-        # x_3ch: (B, L, N, 3) -> (B, N, L)
-        x = x_3ch[:, :, :, 0].permute(0, 2, 1)
-        h = self.in_proj(x)  # (B, N, d_model)
-        h = self.encoder(h)  # (B, N, d_model)
-        return self.out_proj(h).permute(0, 2, 1)  # (B, pred_len, N)
-
-
-class MGCNBaseline(nn.Module):
-    """MGCN (KBS 2025): Chebyshev GCN on full road graph + Inverted Bidirectional Mamba."""
-    def __init__(self, num_nodes, seq_len, pred_len, adj, d_model=128, dropout=0.1):
-        super().__init__()
-        A = torch.tensor(adj, dtype=torch.float32) + torch.eye(num_nodes)
-        deg = A.sum(dim=1)
-        d_inv_sqrt = torch.pow(deg.clamp(min=1e-6), -0.5)
-        L = torch.eye(num_nodes) - torch.diag(d_inv_sqrt) @ A @ torch.diag(d_inv_sqrt)
-        self.register_buffer("L", L)
-        self.gcn = STGCNLayer(seq_len, 64, K=3)
-        self.in_proj = nn.Linear(seq_len, d_model)
-        self.bimamba = BiMambaEncoderLayer(d_model=d_model, d_state=16, d_ff=2 * d_model, dropout=dropout)
-        self.out_proj = nn.Linear(d_model, pred_len)
-        self.res_proj = nn.Linear(seq_len, pred_len)
-
-    def forward(self, x_3ch):
-        x = x_3ch[:, :, :, 0].permute(0, 2, 1)  # (B, N, L)
-        xg = x + self.gcn(self.L, x)
-        h = self.bimamba(self.in_proj(xg))
-        return (self.out_proj(h) + self.res_proj(x)).permute(0, 2, 1)
+from baselines.Informer.arch import Informer
+from baselines.iTransformer.arch import iTransformer
+from baselines.MGCN.arch import MGCN
 
 
 def build_extra_model(model_name, num_nodes, seq_len, pred_len, adj, device):
     if model_name == "Informer":
-        return InformerBaseline(num_nodes, seq_len, pred_len, d_model=128, n_heads=4, e_layers=2).to(device), "custom"
+        return Informer(num_nodes, seq_len, pred_len, d_model=128, n_heads=4, e_layers=2).to(device), "custom"
     elif model_name == "iTransformer":
-        return iTransformerBaseline(num_nodes, seq_len, pred_len, d_model=128, n_heads=4, e_layers=2).to(device), "custom"
+        return iTransformer(num_nodes, seq_len, pred_len, d_model=128, n_heads=4, e_layers=2).to(device), "custom"
     elif model_name == "MGCN":
-        return MGCNBaseline(num_nodes, seq_len, pred_len, adj, d_model=128).to(device), "custom"
+        return MGCN(num_nodes, seq_len, pred_len, adj, d_model=128).to(device), "custom"
     elif model_name == "AGCRN":
         return AGCRN(
             num_nodes=num_nodes, input_dim=1, rnn_units=64, output_dim=1,

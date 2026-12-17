@@ -17,19 +17,21 @@ DKGCM integrates three core components:
 
 ```text
 DKGCM-Traffic-prediction-model/
-├── DK_STGCN_FFT_Bimamba.py           # Original submission script
-├── DKGCM_revised.py                  # Revised leakage-free DKGCM (RMSNorm + FiLM + GRPO + optional Muon)
+├── DKGCM.py                          # Main leakage-free DKGCM model (RMSNorm + FiLM + GRPO + optional Muon)
 ├── Mambalayer/                       # Pure-PyTorch fallback Mamba implementation
-├── baselines/                        # Bundled baseline architectures (BasicTS implementations)
+├── baselines/                        # All 12 standalone baseline model architectures
 │   ├── AGCRN/arch/                   # AGCRN
 │   ├── DCRNN/arch/                   # DCRNN
 │   ├── DLinear/arch/                 # DLinear
 │   ├── GWNet/arch/                   # Graph WaveNet (GWNet)
+│   ├── Informer/arch/                # Informer
+│   ├── MGCN/arch/                    # MGCN (Chebyshev GCN + BiMamba)
 │   ├── MTGNN/arch/                   # MTGNN
 │   ├── STAEformer/arch/              # STAEFormer
 │   ├── STDMAE/arch/                  # STD-MAE (TMAE + SMAE + GraphWaveNet backend)
 │   ├── STGCN/arch/                   # STGCN
-│   └── STID/arch/                    # STID
+│   ├── STID/arch/                    # STID
+│   └── iTransformer/arch/            # iTransformer
 ├── experiments/
 │   ├── run_benchmark.py              # Unified 8:1:1 chronological benchmark (BasicTS baselines + DKGCM)
 │   ├── run_extra_baselines.py        # Informer, iTransformer, DCRNN, AGCRN, MTGNN, MGCN runners
@@ -67,20 +69,20 @@ All five benchmark datasets use a **strict 8:1:1 chronological split** (train / 
 
 ## Quick Start & Reproducing Experiments
 
-### 1. Run Revised DKGCM (3 seeds, `@3 / @6 / @9 / @12` horizons)
+### 1. Run DKGCM (3 seeds, `@3 / @6 / @9 / @12` horizons)
 
 ```bash
 # Highway benchmarks (PEMS04, PEMS07, PEMS08)
-python DKGCM_revised.py --dataset PEMS08 --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 60 --batch_size 64 --d_model 192
-python DKGCM_revised.py --dataset PEMS04 --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 60 --batch_size 64 --d_model 192
-python DKGCM_revised.py --dataset PEMS07 --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 50 --batch_size 64 --d_model 192
+python DKGCM.py --dataset PEMS08 --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 60 --batch_size 64 --d_model 192
+python DKGCM.py --dataset PEMS04 --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 60 --batch_size 64 --d_model 192
+python DKGCM.py --dataset PEMS07 --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 50 --batch_size 64 --d_model 192
 
 # Optional Muon optimizer variant
-python DKGCM_revised.py --dataset PEMS08 --variant film_rmsnorm_muon --gpu 0 --seeds 0 --epochs 60 --batch_size 64 --d_model 192
+python DKGCM.py --dataset PEMS08 --variant film_rmsnorm_muon --gpu 0 --seeds 0 --epochs 60 --batch_size 64 --d_model 192
 
 # Urban traffic benchmarks (NYCTaxi & SZ-Taxi)
-python DKGCM_revised.py --dataset NYCTaxi --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 60 --batch_size 64 --d_model 192
-python DKGCM_revised.py --dataset SZ-Taxi --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 80 --batch_size 32 --d_model 128
+python DKGCM.py --dataset NYCTaxi --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 60 --batch_size 64 --d_model 192
+python DKGCM.py --dataset SZ-Taxi --variant film_rmsnorm --gpu 0 --seeds 0,1,2 --epochs 80 --batch_size 32 --d_model 128
 ```
 
 ### 2. Run Baselines (Unified Leakage-Free BasicTS Protocol)
@@ -111,7 +113,7 @@ python experiments/run_stdmae.py --dataset NYCTaxi --gpu 0 --epochs 40 --batch_s
 
 *Note: STD-MAE requires two-stage self-supervised TMAE/SMAE pretraining on 864-step (PEMS04/07) or 2,016-step (PEMS08) long-history windows, whereas DKGCM is a single-stage 12-step model. With optional Muon optimization on PEMS08, DKGCM further reaches `12.07 / 12.57 / 12.94 / 13.26` MAE.*
 
-### Urban Traffic Benchmarks (Tables 3b & 3c: `MAE / RMSE`)
+### Urban Traffic Benchmarks (Table 3b: `MAE / RMSE`)
 
 | Dataset | Model | `@3` | `@6` | `@9` | `@12` |
 | :--- | :--- | :---: | :---: | :---: | :---: |
